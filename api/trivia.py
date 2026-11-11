@@ -23,6 +23,7 @@ import re
 import threading
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -37,6 +38,7 @@ CHECK_RUNS = 2  # independent checks that must all agree
 RETRY_AFTER_ERROR = 15 * 60  # a source or Gemini failed / timed out
 RETRY_AFTER_NOTHING = 24 * 3600  # no source, or nothing survived the checks
 MAX_ATTEMPTS = 3  # per movie, then it stays without anecdotes
+RETRY_AFTER_QUOTA = 30 * 60  # Gemini out of credits or quota: not the movie's fault, it doesn't count as an attempt
 GEMINI_TIMEOUT = 120  # generous: this runs in the background, not in a request
 HTTP_HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) family-dashboard/1.0", "Accept-Language": "fr-FR,fr"}
 
@@ -56,6 +58,12 @@ def _save(state):
     with open(tmp, "w") as f:
         json.dump(state, f, ensure_ascii=False)
     os.replace(tmp, STATE_FILE)
+
+
+def quota_error(error):
+    """Gemini (or a source) refusing for billing or rate reasons: 402 when the prepaid credits are spent,
+    429 for a quota. Temporary and not the movie's fault: callers retry later without counting an attempt."""
+    return isinstance(error, urllib.error.HTTPError) and error.code in (402, 429)
 
 
 def _gemini(prompt, model):
@@ -277,7 +285,10 @@ def _generate(movie):
                 pairs = write_anecdotes(movie, sources) if sources else []
                 runs = [check_anecdotes(movie, pairs) for _ in range(CHECK_RUNS)] if pairs else []
             except Exception as e:
-                _save({**base, "retry_after": now + RETRY_AFTER_ERROR, "last_error": str(e)[:200]})
+                if quota_error(e):  # credits or quota: try again soon, the attempt doesn't count
+                    _save({**base, "attempts": attempts - 1, "retry_after": now + RETRY_AFTER_QUOTA, "last_error": str(e)[:200]})
+                else:
+                    _save({**base, "retry_after": now + RETRY_AFTER_ERROR, "last_error": str(e)[:200]})
                 return
 
             items = [

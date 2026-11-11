@@ -89,3 +89,35 @@ def test_nothing_before_when_no_episode_was_watched_before_it(monkeypatch):
     monkeypatch.setattr(plex, "_plex_xml", lambda path: episodes_xml(False, False, True))
     monkeypatch.setattr(plex, "_episodes_cache", {})
     assert plex.previously("show", "Série", "e2") is None
+
+
+def payment_required():
+    import io
+    import urllib.error
+    return urllib.error.HTTPError("https://gemini", 402, "Payment Required", {}, io.BytesIO(b"{}"))
+
+
+def test_out_of_credits_is_retried_soon_without_counting_an_attempt(monkeypatch):
+    def broke(prompt, model):
+        raise payment_required()
+
+    monkeypatch.setattr(trivia, "_gemini", broke)
+    monkeypatch.setattr(trivia, "GEMINI_API_KEY", "test-key")
+    recaps._generate("ep-quota", "MobLand", LAST, "", [])
+    entry = recaps._load()["ep-quota"]
+    assert entry["attempts"] == 0 and entry["retryAt"] > entry["failedAt"]
+
+
+def test_trivia_out_of_credits_keeps_its_attempts(monkeypatch):
+    movie = {"key": "Film (2026)", "title": "Film", "year": "2026", "directors": []}
+    monkeypatch.setattr(trivia, "find_sources", lambda movie: [{"id": "A1", "site": "allocine", "text": "x", "url": "u"}])
+
+    def broke(movie, sources):
+        raise payment_required()
+
+    monkeypatch.setattr(trivia, "write_anecdotes", broke)
+    trivia._save({"movie": "Film (2026)", "attempts": 2, "text": None})
+    trivia._generate(movie)
+    state = trivia._load()
+    assert state["attempts"] == 2  # not a third, wasted attempt
+    assert state["retry_after"] - __import__("time").time() <= trivia.RETRY_AFTER_QUOTA

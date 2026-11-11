@@ -90,9 +90,12 @@ def _generate(key, show, episodes, show_summary, characters):
         entry = {"text": write_recap(show, episodes, show_summary, characters), "at": int(time.time()), "version": VERSION}
     except Exception as e:  # Gemini down or slow, or an answer that failed the check: Plex's summary meanwhile
         entry = {"failedAt": int(time.time()), "error": str(e)[:200]}
+        if trivia.quota_error(e):  # out of credits or quota: soon again, and it doesn't count as an attempt
+            entry["retryAt"] = int(time.time()) + trivia.RETRY_AFTER_QUOTA
     with _lock:
         state = _load()
-        attempts = state.get(key, {}).get("attempts", 0) + (0 if "text" in entry else 1)
+        counts = "text" not in entry and "retryAt" not in entry
+        attempts = state.get(key, {}).get("attempts", 0) + (1 if counts else 0)
         state[key] = {**entry, "attempts": attempts}
         _save(state)
         _running.discard(key)
@@ -112,7 +115,10 @@ def recap_for(key, show, episodes, show_summary="", characters=()):
             entry = {}  # an older prompt's recap: written again
         if not trivia.GEMINI_API_KEY or key in _running:
             return None
-        if entry.get("attempts", 0) >= MAX_ATTEMPTS or time.time() - entry.get("failedAt", 0) < RETRY_AFTER:
+        if "retryAt" in entry:  # a credits or quota failure: its own, shorter wait
+            if time.time() < entry["retryAt"]:
+                return None
+        elif entry.get("attempts", 0) >= MAX_ATTEMPTS or time.time() - entry.get("failedAt", 0) < RETRY_AFTER:
             return None
         _running.add(key)
     threading.Thread(target=_generate, args=(key, show, episodes, show_summary, list(characters)), daemon=True, name="recap").start()
