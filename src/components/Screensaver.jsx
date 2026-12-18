@@ -10,6 +10,8 @@ import NewMovieCard from './NewMovieCard'
 import NewEpisodeCard from './NewEpisodeCard'
 import LastWatchedCard from './LastWatchedCard'
 import LightShortcuts from './LightShortcuts'
+import Snowfall from './Snowfall'
+import { snowSeason } from '../lib/season'
 
 const INVITE_AFTER_SECONDS = 2 * 86400 // nothing posted for this long: a big QR code invites to post
 
@@ -267,6 +269,8 @@ export default function Screensaver({
           {lightLine}
         </div>
       )}
+      {/* December to mid-January: snow falls over everything, discreetly (taps go through it) */}
+      {snowSeason(now) && <Snowfall />}
     </div>
   )
 }

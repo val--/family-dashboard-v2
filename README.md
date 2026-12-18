@@ -42,6 +42,8 @@ sit dimmed; a tap recalls the scene without waking the screen.
 
 A tap on a note or a movie wakes the dashboard on it; a tap anywhere else just wakes it.
 
+From December 1st to January 15th, discreet snow falls over the screensaver (CSS only, taps go through).
+
 **Settings** (gear button): screensaver delay, time per item, which post-its go round, how recent a
 movie or an episode must be to be shown, how long the last movie watched stays, and the screensaver's light shortcuts. They are stored by the API, so every screen shares them.
 

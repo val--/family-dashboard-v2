@@ -75,3 +75,20 @@
 .animate-autoscroll {
   animation: autoscroll linear infinite;
 }
+
+/* Snowfall (screensaver, December to mid-January): a fall from above the screen to below it, and a slow
+   drift left and right on an inner element, so both movements add up */
+@keyframes snow-fall {
+  from { transform: translateY(-5vh); }
+  to { transform: translateY(105vh); }
+}
+@keyframes snow-sway {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(var(--sway)); }
+}
+.animate-snow-fall {
+  animation: snow-fall linear infinite;
+}
+.animate-snow-sway {
+  animation: snow-sway ease-in-out infinite;
+}
